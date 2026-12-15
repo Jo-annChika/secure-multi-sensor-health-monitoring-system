@@ -1,0 +1,174 @@
+// ==========================================
+// eCure TALLER CASE + PHOTO-STYLE SLOTS + EXTRA ESP32-S3 ROOM
+// Same 92 x 64 mm footprint, taller height (40 mm), clean ESP32-S3 clearance
+// Both bottom shell and top cover face INSIDE/OPEN CAVITY UP (+Z)
+// ==========================================
+
+$fn = 60;
+
+// Global Enclosure Dimensions
+length = 92;
+width = 64;
+height = 40;       // Extra height for ESP32-S3, pins, and jumper wires
+wall = 2;
+round_r = 7;
+m2_dia = 2.0;
+
+// Strap & Pass-Through Lug Settings (26.8 mm for 1.000" / 25.4 mm strap)
+strap_width = 26.8;
+lug_horn_thick = 3.2;
+lug_reach = 11;
+lug_height = 8.5;
+strap_bar_z = 4.5;
+strap_bar_dia = 2.4;
+
+// Parallel Ventilation Slots (6 slots per row, matching reference style)
+slot_count = 6;
+slot_w = 1.6;
+slot_l = 10.0;
+slot_pitch = 3.8;
+
+// ==========================================
+// ACTIVE TOP-LEVEL GEOMETRY
+// ==========================================
+bottom_shell();
+translate([0, width + 18, 14]) rotate([180, 0, 0]) top_cover();
+
+// ==========================================
+// 1. TOP COVER (14 mm TALL LID + TWO ROWS OF 6 SLOTS)
+// ==========================================
+module top_cover() {
+    lid_h = 14;
+
+    difference() {
+        rounded_box(length, width, lid_h, round_r);
+
+        // Hollow underside cavity
+        translate([0, 0, -0.1])
+            rounded_box(length - 2*wall, width - 2*wall, lid_h - wall + 0.1, round_r - wall);
+
+        // SSD1306 0.96" OLED Active Area Cutout (23 x 15 mm)
+        translate([0, 3, lid_h - wall/2])
+            cube([23, 15, wall + 4], center = true);
+
+        // Recessed Pocket for OLED PCB (28 x 28 mm)
+        translate([0, 3, lid_h - wall - 0.9])
+            cube([28, 28, 1.8], center = true);
+
+        // Two rows of 6 parallel slots (aligned cleanly, clear of OLED & corner screws)
+        vent_slots_row(0, 21.5, lid_h - wall/2, wall + 4);
+        vent_slots_row(-18, -21.5, lid_h - wall/2, wall + 4);
+
+        // Generous USB-C Cable Plug Cutout (12.5 x 8.5 mm)
+        translate([-length/2 + wall/2, -15, 6.0])
+            cube([wall + 5, 12.5, 8.5], center = true);
+
+        screw_holes(lid_h);
+    }
+}
+
+module vent_slots_row(cx, cy, cz, cut_h) {
+    total_span = (slot_count - 1) * slot_pitch;
+    for (i = [0 : slot_count - 1]) {
+        x_pos = cx - total_span/2 + i * slot_pitch;
+        translate([x_pos, cy, cz])
+            cube([slot_w, slot_l, cut_h], center = true);
+    }
+}
+
+// ==========================================
+// 2. BOTTOM SHELL (20 mm TALLER BASE + EXTRA ESP32-S3 SPACE)
+// ==========================================
+module bottom_shell() {
+    difference() {
+        union() {
+            rounded_box(length, width, height/2, round_r);
+            translate([-length/2, 0, 0]) watch_lug_bar(-1);
+            translate([length/2, 0, 0])  watch_lug_bar(1);
+        }
+
+        // Hollow Interior Cavity
+        translate([0, 0, wall])
+            rounded_box(length - 2*wall, width - 2*wall, height/2, round_r - wall);
+
+        // --- SENSOR 1: DFRobot SEN0344 ---
+        translate([-18, -15, -1])
+            cube([8, 10, wall + 2], center = true);
+        translate([-18, -15, wall - 0.6])
+            cube([22.4, 18.4, 1.2], center = true);
+        translate([-4.5, -15, wall - 0.4])
+            cube([6.5, 18.4, 1.6], center = true);
+
+        // --- SENSOR 2: Fever Click MAX30205 ---
+        translate([31, 14, -1])
+            cube([13, 10.2, wall + 2], center = true);
+        translate([9, 14, 0.8])
+            cube([26.5, 25.8, 1.6], center = true);
+        translate([30, 14, 0.8])
+            cube([17.0, 10.6, 1.6], center = true);
+
+        screw_holes(height);
+    }
+
+    // Thin 0.4 mm retention floor under rear mikroBUS body of Fever Click
+    translate([9, 14, 0.2])
+        cube([25.4, 25.4, 0.4], center = true);
+
+    // --- INTERNAL THERMAL BAFFLE WALL ---
+    difference() {
+        union() {
+            translate([18, -0.5, wall + 6.0])
+                cube([48, 1.8, 12], center = true);
+            translate([-5.1, 15.0, wall + 6.0])
+                cube([1.8, 31, 12], center = true);
+        }
+        translate([4, -0.5, wall + 10.5])
+            cube([6, 4, 3], center = true);
+    }
+
+    // 6.0 mm Mounting Standoffs positioned cleanly inside the ESP32-S3 bay
+    translate([-34, -26.5, wall]) standoff();
+    translate([24, -26.5, wall])  standoff();
+}
+
+// ==========================================
+// HELPERS
+// ==========================================
+module watch_lug_bar(dir) {
+    horn_y_offset = strap_width/2 + lug_horn_thick/2;
+    horn_x_center = dir * (lug_reach/2 - 0.5);
+    bar_x = dir * (lug_reach - 3.2);
+
+    for (side = [-1, 1]) {
+        translate([horn_x_center, side * horn_y_offset, lug_height/2])
+            cube([lug_reach + 1, lug_horn_thick, lug_height], center = true);
+    }
+
+    translate([bar_x, 0, strap_bar_z])
+        rotate([90, 0, 0])
+            cylinder(d = strap_bar_dia, h = strap_width + lug_horn_thick * 2, center = true);
+}
+
+module rounded_box(l, w, h, r) {
+    linear_extrude(height = h) {
+        offset(r = r) {
+            square([l - 2*r, w - 2*r], center = true);
+        }
+    }
+}
+
+module standoff() {
+    difference() {
+        cylinder(d = 4.2, h = 6.0);
+        cylinder(d = 1.6, h = 7.0);
+    }
+}
+
+module screw_holes(h) {
+    offset_x = length/2 - 5;
+    offset_y = width/2 - 5;
+    translate([offset_x, offset_y, -1])  cylinder(d = m2_dia, h = h + 2);
+    translate([-offset_x, offset_y, -1]) cylinder(d = m2_dia, h = h + 2);
+    translate([offset_x, -offset_y, -1]) cylinder(d = m2_dia, h = h + 2);
+    translate([-offset_x, -offset_y, -1]) cylinder(d = m2_dia, h = h + 2);
+}
